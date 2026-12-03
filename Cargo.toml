@@ -1,17 +1,27 @@
 [package]
-name = "system_design_quiz"
+name = "system-design-quiz"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.98.1"
 authors = ["Ben Samarji <bensamarji5637@gmail.com>"]
 license = "MIT"
 description = "A system design quiz CLI app"
-documentation = "https://docs.rs/system_design_quiz"
-homepage = "https://github.com/bsamarji/system_design_quiz"
-repository = "https://github.com/bsamarji/system_design_quiz"
+documentation = "https://docs.rs/system-design-quiz"
+homepage = "https://github.com/bsamarji/system-design-quiz"
+repository = "https://github.com/bsamarji/system-design-quiz"
 readme = "README.md"
-keywords = ["system design", "cli", "quiz", "learning"]
+keywords = ["system-design", "cli", "quiz", "learning", "tui"]
 categories = ["command-line-interface", "command-line-utilities"]
+
+[[bin]]
+name = "sdquiz"
+path = "src/main.rs"
+
+[package.metadata.wix]
+upgrade-guid = "EF75B890-6B00-44F6-B6AE-EFF7613697D6"
+path-guid = "0FEC360E-CCB3-40BC-84C8-B3148FA890FE"
+license = false
+eula = false
 
 [dependencies]
 crossterm = "0.29.0"
@@ -19,3 +29,9 @@ directories = "6.0.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1"}
 tempfile = "3.27.0"
+textwrap = "0.16.4"
+
+# The profile that 'dist' will build with
+[profile.dist]
+inherits = "release"
+lto = "thin"

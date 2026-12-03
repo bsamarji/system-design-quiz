@@ -12,9 +12,11 @@ use crate::models::{Choice, Question, QuizProgress};
 /// Determines what to display and what actions are available
 #[derive(Debug, PartialEq, Eq)]
 pub enum Screen {
+    Welcome,
     Question,
     Feedback,
     Summary,
+    Unanswered,
 }
 
 /// Data structure for holding the current state of the app
@@ -48,7 +50,7 @@ impl App {
         Self {
             questions,
             current_question_index: 0,
-            screen: Screen::Question,
+            screen: Screen::Welcome,
             should_quit: false,
             answers: HashMap::new(),
         }
@@ -58,16 +60,13 @@ impl App {
     pub fn build_from_progress(questions: Vec<Question>, progress: QuizProgress) -> Self {
         let current_question_index = get_current_question_index(&questions, &progress);
 
-        let mut app = Self {
+        Self {
             questions,
             current_question_index,
-            screen: Screen::Question,
+            screen: Screen::Welcome,
             should_quit: false,
             answers: progress.answers,
-        };
-
-        app.update_screen_for_current_question();
-        app
+        }
     }
 
     /// Construct the current `QuizProgress` from the app state
@@ -131,6 +130,13 @@ impl App {
         }
     }
 
+    /// Check if all questions in the question bank have been answered
+    fn all_questions_answered(&self) -> bool {
+        self.questions
+            .iter()
+            .all(|question| self.answers.contains_key(&question.id))
+    }
+
     /// Determines the current screen based on state of the current answer
     /// to the current question
     fn update_screen_for_current_question(&mut self) {
@@ -139,6 +145,25 @@ impl App {
         } else {
             Screen::Question
         };
+    }
+
+    /// Clear the select answers, reset the question index to zero and set the
+    /// screen to `Question`
+    fn reset_quiz(&mut self) {
+        self.answers = HashMap::new();
+        self.current_question_index = 0;
+        self.screen = Screen::Question;
+    }
+
+    /// Finds the first question in the questions list that is unanswered
+    /// and sets it as the current index
+    fn next_unanswered_question(&mut self) {
+        for (index, question) in self.questions.iter().enumerate() {
+            if !self.answers.contains_key(&question.id) {
+                self.current_question_index = index;
+                break;
+            }
+        }
     }
 
     /// Handles key press events to dictate the next action the application
@@ -152,24 +177,56 @@ impl App {
                 KeyCode::Char('c') if key_event.modifiers.contains(KeyModifiers::CONTROL) => {
                     self.quit();
                 }
-                KeyCode::Char('a') => {
-                    self.answer_current_question(Choice::A);
-                }
-                KeyCode::Char('b') => {
-                    self.answer_current_question(Choice::B);
-                }
-                KeyCode::Char('c') => {
-                    self.answer_current_question(Choice::C);
-                }
-                KeyCode::Char('d') => {
-                    self.answer_current_question(Choice::D);
-                }
-                KeyCode::Char('n') => {
-                    self.increment_question_index();
+                KeyCode::Enter if self.screen == Screen::Welcome => {
                     self.update_screen_for_current_question();
                 }
-                KeyCode::Char('p') => {
-                    self.decrement_question_index();
+                KeyCode::Char('a')
+                    if self.screen == Screen::Question || self.screen == Screen::Feedback =>
+                {
+                    self.answer_current_question(Choice::A);
+                }
+                KeyCode::Char('b')
+                    if self.screen == Screen::Question || self.screen == Screen::Feedback =>
+                {
+                    self.answer_current_question(Choice::B);
+                }
+                KeyCode::Char('c')
+                    if self.screen == Screen::Question || self.screen == Screen::Feedback =>
+                {
+                    self.answer_current_question(Choice::C);
+                }
+                KeyCode::Char('d')
+                    if self.screen == Screen::Question || self.screen == Screen::Feedback =>
+                {
+                    self.answer_current_question(Choice::D);
+                }
+                KeyCode::Char('n') if self.screen != Screen::Welcome => {
+                    let is_on_last_question =
+                        self.current_question_index + 1 == self.questions.len();
+                    if is_on_last_question && self.all_questions_answered() {
+                        self.screen = Screen::Summary;
+                    } else if is_on_last_question && !self.all_questions_answered() {
+                        self.screen = Screen::Unanswered;
+                    } else {
+                        self.increment_question_index();
+                        self.update_screen_for_current_question();
+                    }
+                }
+                KeyCode::Char('p') if self.screen != Screen::Welcome => {
+                    if self.screen == Screen::Summary || self.screen == Screen::Unanswered {
+                        self.update_screen_for_current_question();
+                    } else {
+                        self.decrement_question_index();
+                        self.update_screen_for_current_question();
+                    }
+                }
+                KeyCode::Char('r')
+                    if self.screen == Screen::Summary || self.screen == Screen::Welcome =>
+                {
+                    self.reset_quiz();
+                }
+                KeyCode::Char('u') if self.screen == Screen::Unanswered => {
+                    self.next_unanswered_question();
                     self.update_screen_for_current_question();
                 }
                 _ => {}
@@ -202,7 +259,7 @@ mod tests {
         let test_app = App::build(vec![scalability_question()]);
 
         assert_eq!(test_app.questions[0], scalability_question());
-        assert_eq!(test_app.screen, Screen::Question);
+        assert_eq!(test_app.screen, Screen::Welcome);
         assert!(!test_app.should_quit);
         assert_eq!(test_app.current_question_index, 0);
         assert!(test_app.answers.is_empty());
@@ -223,7 +280,7 @@ mod tests {
             test_app.questions,
             vec![scalability_question(), cap_theorem_question()]
         );
-        assert_eq!(test_app.screen, Screen::Question);
+        assert_eq!(test_app.screen, Screen::Welcome);
         assert!(!test_app.should_quit);
         assert_eq!(test_app.current_question_index, 1);
         assert!(!test_app.answers.is_empty());
@@ -300,6 +357,31 @@ mod tests {
     }
 
     #[test]
+    fn reset_quiz_state() {
+        let answers = HashMap::from([
+            ("scalability_001".to_string(), Choice::A),
+            ("cap_theorem_001".to_string(), Choice::C),
+        ]);
+        let progress = QuizProgress {
+            answers,
+            current_question_id: "cap_theorem_001".to_string(),
+        };
+        let questions = vec![scalability_question(), cap_theorem_question()];
+
+        let mut test_app = App::build_from_progress(questions, progress);
+
+        assert_eq!(test_app.current_question_index, 1);
+        assert_eq!(test_app.screen, Screen::Welcome);
+        assert!(!test_app.answers.is_empty());
+
+        test_app.reset_quiz();
+
+        assert_eq!(test_app.current_question_index, 0);
+        assert_eq!(test_app.screen, Screen::Question);
+        assert!(test_app.answers.is_empty());
+    }
+
+    #[test]
     fn answer_key_select_matching_choice() {
         let cases = [
             ('a', Choice::A),
@@ -310,6 +392,7 @@ mod tests {
 
         for (key, expected_choice) in cases {
             let mut test_app = App::build(vec![scalability_question()]);
+            test_app.screen = Screen::Question;
             test_app.handle_event(KeyEvent::new(KeyCode::Char(key), KeyModifiers::NONE));
 
             assert_eq!(test_app.current_answer(), Some(expected_choice));
@@ -324,6 +407,7 @@ mod tests {
         let expected_choice = Choice::A;
 
         let mut test_app = App::build(vec![scalability_question()]);
+        test_app.screen = Screen::Question;
 
         for (key, _) in cases {
             test_app.handle_event(KeyEvent::new(KeyCode::Char(key), KeyModifiers::NONE));
@@ -335,22 +419,26 @@ mod tests {
     }
 
     #[test]
-    fn load_progress_whose_current_question_has_answer() {
-        let answers = HashMap::from([("scalability_001".to_string(), Choice::A)]);
-        let progress = QuizProgress {
-            answers,
-            current_question_id: "scalability_001".to_string(),
-        };
-        let questions = vec![scalability_question(), cap_theorem_question()];
+    fn all_questions_answered_in_question_bank() {
+        let mut app = App::build(vec![scalability_question(), cap_theorem_question()]);
+        app.answers.insert("scalability_001".to_string(), Choice::A); // correct answer is A
+        app.answers.insert("cap_theorem_001".to_string(), Choice::C); // correct answer is C
 
-        let test_app = App::build_from_progress(questions, progress);
+        assert!(app.all_questions_answered());
+    }
 
-        assert_eq!(test_app.screen, Screen::Feedback);
+    #[test]
+    fn not_all_questions_answered_in_question_bank() {
+        let mut app = App::build(vec![scalability_question(), cap_theorem_question()]);
+        app.answers.insert("scalability_001".to_string(), Choice::A); // correct answer is A
+
+        assert!(!app.all_questions_answered());
     }
 
     #[test]
     fn screen_is_derived_from_current_answer() {
         let mut test_app = App::build(vec![scalability_question(), cap_theorem_question()]);
+        test_app.screen = Screen::Question;
         test_app.handle_event(KeyEvent::new(KeyCode::Char('a'), KeyModifiers::NONE));
         test_app.handle_event(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE));
 
@@ -367,6 +455,24 @@ mod tests {
             Screen::Feedback,
             "Expecting answered question to have Feedback screen"
         );
+    }
+
+    #[test]
+    fn go_to_next_unanswered_question() {
+        let answers = HashMap::from([("scalability_001".to_string(), Choice::A)]);
+        let progress = QuizProgress {
+            answers,
+            current_question_id: "scalability_001".to_string(),
+        };
+        let questions = vec![scalability_question(), cap_theorem_question()];
+
+        let mut test_app = App::build_from_progress(questions, progress);
+
+        assert_eq!(test_app.current_question_index, 0);
+
+        test_app.next_unanswered_question();
+
+        assert_eq!(test_app.current_question_index, 1);
     }
 
     #[test]
@@ -390,6 +496,7 @@ mod tests {
     #[test]
     fn n_moves_to_next_question() {
         let mut test_app = App::build(vec![scalability_question(), cap_theorem_question()]);
+        test_app.screen = Screen::Question;
 
         test_app.handle_event(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE));
 
@@ -399,11 +506,56 @@ mod tests {
     #[test]
     fn p_moves_to_previous_question() {
         let mut test_app = App::build(vec![scalability_question(), cap_theorem_question()]);
+        test_app.screen = Screen::Question;
         test_app.current_question_index = 1;
 
         test_app.handle_event(KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE));
 
         assert_eq!(test_app.current_question_index, 0);
+    }
+
+    #[test]
+    fn r_resets_quiz_state_on_summary_screen() {
+        let answers = HashMap::from([
+            ("scalability_001".to_string(), Choice::A),
+            ("cap_theorem_001".to_string(), Choice::C),
+        ]);
+        let progress = QuizProgress {
+            answers,
+            current_question_id: "cap_theorem_001".to_string(),
+        };
+        let questions = vec![scalability_question(), cap_theorem_question()];
+
+        let mut test_app = App::build_from_progress(questions, progress);
+        test_app.screen = Screen::Summary;
+
+        assert_eq!(test_app.current_question_index, 1);
+        assert_eq!(test_app.screen, Screen::Summary);
+        assert!(!test_app.answers.is_empty());
+
+        test_app.handle_event(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE));
+
+        assert_eq!(test_app.current_question_index, 0);
+        assert_eq!(test_app.screen, Screen::Question);
+        assert!(test_app.answers.is_empty());
+    }
+
+    #[test]
+    fn u_goes_to_next_unanswered_question() {
+        let answers = HashMap::from([("scalability_001".to_string(), Choice::A)]);
+        let progress = QuizProgress {
+            answers,
+            current_question_id: "scalability_001".to_string(),
+        };
+        let questions = vec![scalability_question(), cap_theorem_question()];
+        let mut test_app = App::build_from_progress(questions, progress);
+        test_app.screen = Screen::Unanswered;
+
+        assert_eq!(test_app.current_question_index, 0);
+
+        test_app.handle_event(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::NONE));
+
+        assert_eq!(test_app.current_question_index, 1);
     }
 
     #[test]
@@ -414,7 +566,7 @@ mod tests {
 
         assert_eq!(test_app.current_question_index, 0);
         assert!(!test_app.should_quit);
-        assert_eq!(test_app.screen, Screen::Question);
+        assert_eq!(test_app.screen, Screen::Welcome);
         assert!(test_app.answers.is_empty());
     }
 }
