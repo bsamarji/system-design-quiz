@@ -6,11 +6,11 @@ rust-version = "1.98.1"
 authors = ["Ben Samarji <bensamarji5637@gmail.com>"]
 license = "MIT"
 description = "A system design quiz CLI app"
-documentation = "https://docs.rs/system_design_quiz"
-homepage = "https://github.com/bsamarji/system_design_quiz"
-repository = "https://github.com/bsamarji/system_design_quiz"
+documentation = "https://docs.rs/system-design-quiz"
+homepage = "https://github.com/bsamarji/system-design-quiz"
+repository = "https://github.com/bsamarji/system-design-quiz"
 readme = "README.md"
-keywords = ["system-design", "cli", "quiz", "learning"]
+keywords = ["system-design", "cli", "quiz", "learning", "tui"]
 categories = ["command-line-interface", "command-line-utilities"]
 
 [[bin]]
