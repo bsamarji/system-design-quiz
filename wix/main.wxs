@@ -173,7 +173,7 @@
         <!--<Icon Id='ProductICO' SourceFile='wix\Product.ico'/>-->
         <!--<Property Id='ARPPRODUCTICON' Value='ProductICO' />-->
 
-        <Property Id='ARPHELPLINK' Value='https://docs.rs/system_design_quiz'/>
+        <Property Id='ARPHELPLINK' Value='https://docs.rs/system-design-quiz'/>
         
         <UI>
             <UIRef Id='WixUI_FeatureTree'/>
