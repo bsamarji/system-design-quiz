@@ -52,6 +52,19 @@ pub fn get_progress_file_path() -> Option<PathBuf> {
     Some(project_dir.data_local_dir().join("progress.json"))
 }
 
+/// Checks if the local data dir exists for the application, and create it if
+/// it doesn't exist.
+pub fn initialize_data_dir(file_path: &Path) -> io::Result<()> {
+    let data_dir = file_path.parent().ok_or_else(|| {
+        Error::new(
+            ErrorKind::InvalidInput,
+            "Progress path has no parent directory",
+        )
+    })?;
+
+    fs::create_dir_all(data_dir)
+}
+
 #[cfg(test)]
 mod tests {
     use tempfile::tempdir;
@@ -129,5 +142,20 @@ mod tests {
                 .any(|path| path.file_name() == Some(OsStr::new("sdquiz"))),
             "Progress file should be stored beneath the sdquiz application directory"
         );
+    }
+
+    #[test]
+    fn inital_app_launch_creates_data_dir() {
+        let tmp_dir = tempfile::tempdir().expect("Expected to create temporary dir");
+        let project_dir = tmp_dir.path().join("sdquiz");
+        let data_dir = project_dir.join("data");
+        let progress_file = data_dir.join("progress.json");
+
+        initialize_data_dir(&progress_file).expect("Expected to initialize data dir");
+        let progress = load(&progress_file).expect("Expected to initialize progress");
+
+        assert!(project_dir.is_dir());
+        assert!(data_dir.is_dir());
+        assert!(progress.is_none());
     }
 }
