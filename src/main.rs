@@ -1,8 +1,8 @@
 use crossterm::event::{self, Event, KeyEventKind};
-use std::{fs, io, process};
+use std::{io, process};
 use system_design_quiz::app_state::App;
 use system_design_quiz::quiz::load_questions;
-use system_design_quiz::storage::{get_progress_file_path, load, save};
+use system_design_quiz::storage::{get_progress_file_path, initialize_data_dir, load, save};
 use system_design_quiz::terminal::{TerminalGuard, render};
 
 fn main() {
@@ -22,22 +22,15 @@ fn main() {
         process::exit(1);
     });
 
-    // Check if the data dir exists
-    let data_dir = progress_file_path.parent().unwrap_or_else(|| {
-        eprintln!("Unable to determine the application's data dir from the progress file path");
+    // Initialize the data dir for the application
+    initialize_data_dir(&progress_file_path).unwrap_or_else(|err| {
+        eprintln!("Error initializing data dir: {err}");
         process::exit(1);
     });
-    // Create the data dir if it does not exist
-    if !data_dir.exists() {
-        fs::create_dir(data_dir).unwrap_or_else(|err| {
-            eprintln!("Error creating data directory: {err}");
-            process::exit(1);
-        })
-    }
 
     // Load the progress file
     let progress = load(&progress_file_path).unwrap_or_else(|err| {
-        eprintln!("Error attempting to load progress file: {err}");
+        eprintln!("Error initializing quiz progress: {err}");
         process::exit(1);
     });
 
